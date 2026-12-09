@@ -2,21 +2,85 @@ import SwiftUI
 
 struct KitView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var p
+    @State private var editing = false
+    @State private var newGroup = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("24 H AWAY · LHR 18–23°")
+            Kicker("MY PACKING LIST")
                 .padding(.top, 10)
                 .padding(.bottom, 3)
-            ScreenTitle("Kit")
-                .padding(.bottom, 16)
+            HStack(alignment: .firstTextBaseline) {
+                ScreenTitle("Kit")
+                Spacer()
+                Button(editing ? "Done" : "Edit") {
+                    withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() }
+                }
+                .font(.hanken(13, .heavy))
+                .foregroundStyle(p.accentText)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 34)
+                .background(p.accentSoft, in: Capsule())
+                .buttonStyle(PressScale())
+            }
+            .padding(.bottom, 16)
             ProgressCard()
                 .padding(.bottom, 8)
             ForEach(model.kitGroups) { group in
-                SectionHeader(group.name)
-                KitGroupCard(group: group)
+                HStack {
+                    SectionHeader(group.name)
+                    Spacer()
+                    if editing {
+                        Button("Delete list", role: .destructive) {
+                            withAnimation { model.removeKitGroup(group.id) }
+                        }
+                        .font(.hanken(12.5, .bold))
+                        .foregroundStyle(p.secondary)
+                    }
+                }
+                KitGroupCard(group: group, editing: editing)
+            }
+            if editing {
+                SectionHeader("New list")
+                AddField(placeholder: "List name (e.g. Winter layover)", text: $newGroup) {
+                    model.addKitGroup(newGroup)
+                    newGroup = ""
+                }
+                .card()
+            } else if model.kitGroups.isEmpty {
+                Text("Tap Edit to make your own packing lists.")
+                    .font(.hanken(13))
+                    .foregroundStyle(p.secondary)
+                    .padding(.top, 12)
             }
         }
+    }
+}
+
+private struct AddField: View {
+    @Environment(\.palette) private var p
+    let placeholder: String
+    @Binding var text: String
+    let onAdd: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            TextField(placeholder, text: $text)
+                .font(.hanken(14, .semibold))
+                .submitLabel(.done)
+                .onSubmit(onAdd)
+            Button(action: onAdd) {
+                Image(systemName: "plus.circle.fill")
+                    .font(.system(size: 22))
+                    .foregroundStyle(text.trimmingCharacters(in: .whitespaces).isEmpty ? p.tertiary : p.accent)
+            }
+            .buttonStyle(.plain)
+            .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            .accessibilityLabel("Add")
+        }
+        .padding(.horizontal, 18)
+        .frame(minHeight: 50)
     }
 }
 
@@ -43,6 +107,7 @@ private struct ProgressCard: View {
                 Button("Reset") {
                     model.kitDone.removeAll()
                 }
+                .disabled(model.kitDone.isEmpty)
                 .font(.hanken(13, .heavy))
                 .foregroundStyle(p.accentText)
                 .buttonStyle(PressScale(0.96))
@@ -67,14 +132,40 @@ private struct ProgressCard: View {
 // MARK: - Checklist groups
 
 private struct KitGroupCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var p
     let group: KitGroup
+    let editing: Bool
+    @State private var newItem = ""
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(group.items.indices, id: \.self) { index in
                 VStack(spacing: 0) {
                     if index > 0 { Hairline() }
-                    KitRow(item: group.items[index])
+                    HStack(spacing: 0) {
+                        KitRow(item: group.items[index])
+                        if editing {
+                            Button {
+                                withAnimation { model.removeKitItem(group.items[index].id) }
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .font(.system(size: 20))
+                                    .foregroundStyle(p.secondary)
+                                    .frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.trailing, 8)
+                            .accessibilityLabel("Remove \(group.items[index].label)")
+                        }
+                    }
+                }
+            }
+            if editing || group.items.isEmpty {
+                if !group.items.isEmpty { Hairline() }
+                AddField(placeholder: "Add item", text: $newItem) {
+                    model.addKitItem(newItem, to: group.id)
+                    newItem = ""
                 }
             }
         }

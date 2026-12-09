@@ -1,10 +1,11 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct RosterView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("PERIOD 01 AUG – 01 SEP · 115011")
+            Kicker([model.profile.base, "MY ROSTER"].filter { !$0.isEmpty }.joined(separator: " · "))
                 .padding(.top, 10)
                 .padding(.bottom, 3)
             ScreenTitle("Roster")
@@ -23,66 +24,67 @@ struct RosterView: View {
 private struct RosterHeaderCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
-    @State private var showingImporter = false
+    @State private var importing = false
+    @State private var preview: RosterImporter.Result?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("August 2026")
+                    Text(model.monthTitle)
                         .font(.hanken(19, .heavy))
-                    Text("D. Silanoglu · Cabin / Y")
+                    Text(model.roleLine)
                         .font(.hanken(12))
                         .foregroundStyle(p.secondary)
                 }
                 Spacer(minLength: 8)
-                TagPill(text: "LANDING CARD → 26 SEP", foreground: p.amber, background: p.amberSoft)
+                monthButton("chevron.left", label: "Previous month") { model.shiftMonth(-1) }
+                monthButton("chevron.right", label: "Next month") { model.shiftMonth(1) }
             }
 
-            Text("\(model.rosterStatsString) · block 81:50")
+            Text(model.rosterStatsString)
                 .font(.hanken(12.5, .semibold))
                 .foregroundStyle(p.secondary)
                 .monospacedDigit()
-                .padding(.top, 4)
+                .padding(.top, 6)
 
-            HStack {
-                Text("Block hours, rolling year")
-                Spacer()
-                Text("494:00 / 900:00")
-                    .monospacedDigit()
-            }
-            .font(.hanken(11))
-            .foregroundStyle(p.secondary)
-            .padding(.top, 12)
-            .padding(.bottom, 4)
-
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(p.fill)
-                    Capsule()
-                        .fill(p.accent)
-                        .frame(width: geo.size.width * 0.55)
-                }
-            }
-            .frame(height: 6)
-
-            // The handoff notes production behavior parses the airline's roster PDF;
-            // this prototype only loads the bundled sample data, so the picker here is decorative.
             Button {
-                showingImporter = true
+                importing = true
             } label: {
-                Text("Update roster PDF →")
-                    .font(.hanken(12, .heavy))
+                Text("Upload roster (PDF or .ics) →")
+                    .font(.hanken(12.5, .heavy))
                     .foregroundStyle(p.accentText)
             }
             .buttonStyle(.plain)
             .frame(minHeight: 44, alignment: .leading)
-            .padding(.top, 10)
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.pdf]) { _ in }
+            .padding(.top, 4)
+            .fileImporter(isPresented: $importing, allowedContentTypes: RosterImportTypes.all) { result in
+                if case .success(let url) = result {
+                    preview = RosterImporter.read(url: url)
+                }
+            }
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
         .card()
+        .sheet(item: $preview) { result in
+            RosterImportSheet(result: result)
+                .environment(model)
+                .tint(p.accent)
+        }
+    }
+
+    private func monthButton(_ system: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: system)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(p.ink)
+                .frame(width: 38, height: 38)
+                .background(p.fill, in: Circle())
+        }
+        .buttonStyle(PressScale(0.93))
+        .accessibilityLabel(label)
     }
 }
 
@@ -113,8 +115,8 @@ private struct CalendarCard: View {
                     switch cell {
                     case .blank:
                         Color.clear.frame(minHeight: 52)
-                    case .day(let day):
-                        DayCell(day: day)
+                    case .day(let date):
+                        DayCell(date: date)
                     }
                 }
             }
@@ -122,7 +124,7 @@ private struct CalendarCard: View {
             HStack(spacing: 14) {
                 legend(color: p.accent, filled: true, label: "Duty")
                 legend(color: p.accent, filled: false, label: "Standby")
-                legend(color: p.secondary, filled: true, label: "Leave")
+                legend(color: p.secondary, filled: true, label: "IR off")
                 legend(color: p.tertiary, filled: true, label: "Day off")
             }
             .padding(.top, 12)
@@ -148,27 +150,35 @@ private struct CalendarCard: View {
 private struct DayCell: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
-    let day: Int
+    let date: Date
 
-    private var info: RosterDay { AppModel.rosterDays[day] ?? RosterDay(type: .off) }
-    private var selected: Bool { model.selectedRosterDay == day }
+    private var info: UserDay? { model.day(for: date) }
+    private var selected: Bool { Calendar.current.isDate(model.selectedDate, inSameDayAs: date) }
+    private var isToday: Bool { Calendar.current.isDateInToday(date) }
+
+    private var code: String {
+        guard let info, info.type == .duty else { return "" }
+        let away = info.flights.map(\.to).first { $0 != model.profile.base }
+        return away ?? info.flights.last?.to ?? ""
+    }
 
     var body: some View {
         Button {
-            model.selectedRosterDay = day
+            model.selectedDate = date
         } label: {
             VStack(spacing: 2) {
-                Text("\(day)")
-                    .font(.hanken(13, .bold))
+                Text("\(Calendar.current.component(.day, from: date))")
+                    .font(.hanken(13, isToday ? .heavy : .bold))
                     .monospacedDigit()
+                    .underline(isToday, color: p.accent)
                 dot
-                Text(info.code ?? "")
+                Text(code)
                     .font(.hanken(8.5, .heavy))
                     .tracking(0.34)
                     .frame(height: 11)
             }
             .frame(maxWidth: .infinity, minHeight: 52)
-            .foregroundStyle(info.type == .off && !selected ? p.secondary : p.ink)
+            .foregroundStyle(info == nil && !selected ? p.secondary : p.ink)
             .background(selected ? p.accentSoft : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -178,23 +188,21 @@ private struct DayCell: View {
         .buttonStyle(.plain)
     }
 
+    // Colour rules: duty filled teal, standby teal ring, IR off dark grey,
+    // requested day off light grey, nothing entered stays blank.
     @ViewBuilder
     private var dot: some View {
-        switch info.type {
+        switch info?.type {
         case .duty:
             Circle().fill(p.accent).frame(width: 6, height: 6)
         case .standby:
             Circle().strokeBorder(p.accent, lineWidth: 1.5).frame(width: 6, height: 6)
-        case .leave:
+        case .irOff:
             Circle().fill(p.secondary).frame(width: 6, height: 6)
         case .off:
-            // An unlabeled off day is a system-default blank (no dot, no color);
-            // a labeled one (e.g. "Requested day off") is a day the crew member chose.
-            if info.label != nil {
-                Circle().fill(p.tertiary).frame(width: 6, height: 6)
-            } else {
-                Circle().fill(.clear).frame(width: 6, height: 6)
-            }
+            Circle().fill(p.tertiary).frame(width: 6, height: 6)
+        case nil:
+            Circle().fill(.clear).frame(width: 6, height: 6)
         }
     }
 }
@@ -204,32 +212,34 @@ private struct DayCell: View {
 private struct DayDetailCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
+    @State private var editing = false
 
     var body: some View {
-        let day = model.rosterSelectedDay
+        let date = model.selectedDate
+        let day = model.day(for: date)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text("\(model.selectedRosterDay) August")
+                Text(AppModel.format(date, "d MMMM"))
                     .font(.hanken(15, .heavy))
-                typeChip(day.type)
+                if let day { typeChip(day.type) }
                 Spacer()
             }
-            Text(day.label ?? day.type.name)
+            Text(day.map { $0.note.isEmpty ? $0.type.name : $0.note } ?? "Nothing entered for this day.")
                 .font(.hanken(12.5))
                 .foregroundStyle(p.secondary)
                 .padding(.top, 2)
 
-            if !day.flights.isEmpty {
+            if let flights = day?.flights, !flights.isEmpty {
                 VStack(spacing: 0) {
-                    ForEach(Array(day.flights.enumerated()), id: \.offset) { index, flight in
+                    ForEach(Array(flights.enumerated()), id: \.element.id) { index, flight in
                         VStack(spacing: 0) {
                             if index > 0 { Hairline() }
                             HStack {
-                                Text(flight.number)
+                                Text(flight.number.isEmpty ? "—" : flight.number)
                                     .font(.hanken(13.5, .heavy))
                                     .monospacedDigit()
                                 Spacer()
-                                Text(flight.route)
+                                Text("\(flight.from) \(AppModel.clock(flight.departure)) → \(flight.to) \(AppModel.clock(flight.arrival))")
                                     .font(.hanken(13.5))
                                     .foregroundStyle(p.secondary)
                                     .monospacedDigit()
@@ -241,41 +251,44 @@ private struct DayDetailCard: View {
                 .padding(.top, 8)
             }
 
-            if let station = day.layoverStation, let hotel = day.layoverHotel {
-                HStack(spacing: 8) {
-                    Text("Layover \(station) · \(hotel)")
-                        .font(.hanken(12.5, .bold))
-                }
-                .foregroundStyle(p.accentText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.top, 10)
-            }
-
-            if day.hasMalariaWarning {
-                Text("Malaria advisory at EBB — see the health unit before you fly.")
+            if let day, let last = day.flights.last, last.to != model.profile.base {
+                Text(["Layover \(last.to)", day.hotel].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.hanken(12.5, .bold))
-                    .foregroundStyle(p.amber)
+                    .foregroundStyle(p.accentText)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(p.amberSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(.top, 8)
+                    .background(p.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.top, 10)
             }
+
+            Button {
+                editing = true
+            } label: {
+                Text(day == nil ? "Add duty →" : "Edit day →")
+                    .font(.hanken(13, .heavy))
+                    .foregroundStyle(p.accentText)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 44, alignment: .leading)
+            .padding(.top, 6)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 14)
+        .padding(.top, 14)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+        .sheet(isPresented: $editing) {
+            DayEditorSheet(date: date)
+                .environment(model)
+                .tint(p.accent)
+        }
     }
 
     private func typeChip(_ type: RosterDayType) -> some View {
         let colors: (fg: Color, bg: Color) = switch type {
-        case .duty: (p.accentText, p.accentSoft)
-        case .off: (p.secondary, p.fill)
-        case .leave: (p.secondary, p.fill)
-        case .standby: (p.accentText, p.accentSoft)
+        case .duty, .standby: (p.accentText, p.accentSoft)
+        case .irOff, .off: (p.secondary, p.fill)
         }
         return TagPill(text: type.name.uppercased(), foreground: colors.fg, background: colors.bg)
     }

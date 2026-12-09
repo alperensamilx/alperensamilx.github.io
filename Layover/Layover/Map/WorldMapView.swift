@@ -115,6 +115,7 @@ enum NaturalEarthProjection {
 
 struct WorldMapView: View {
     @Environment(\.palette) private var p
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Canvas { context, size in
@@ -127,6 +128,10 @@ struct WorldMapView: View {
                                y: size.height / 2 - raw.y * scale)
             }
 
+            let home = Airports.find(model.profile.base)
+            let flown = model.stamps.compactMap { Airports.find($0.code) }
+            let visited = model.visitedCountries
+
             // Countries
             for country in WorldGeometry.countries {
                 var path = Path()
@@ -138,41 +143,47 @@ struct WorldMapView: View {
                     }
                     path.closeSubpath()
                 }
-                let fill: Color = country.id == MapData.homeID ? p.accent
-                    : MapData.visited.contains(country.id) ? p.mapVisited
+                let fill: Color = country.id == home?.country ? p.accent
+                    : visited.contains(country.id) ? p.mapVisited
                     : p.mapLand
                 context.fill(path, with: .color(fill), style: FillStyle(eoFill: true))
                 context.stroke(path, with: .color(p.mapStroke), lineWidth: 0.5)
             }
 
-            // Route arcs: IST -> each city
-            for city in MapData.cities {
-                let samples = MapData.greatCircle(from: MapData.home, to: city)
-                guard let first = samples.first else { continue }
-                var path = Path()
-                path.move(to: point(first.lon, first.lat))
-                for sample in samples.dropFirst() {
-                    path.addLine(to: point(sample.lon, sample.lat))
+            // Route arcs: home -> each station flown
+            if let home {
+                let origin = MapData.City(code: home.code, lon: home.lon, lat: home.lat)
+                for airport in flown {
+                    let samples = MapData.greatCircle(from: origin,
+                                                      to: MapData.City(code: airport.code, lon: airport.lon, lat: airport.lat))
+                    guard let first = samples.first else { continue }
+                    var path = Path()
+                    path.move(to: point(first.lon, first.lat))
+                    for sample in samples.dropFirst() {
+                        path.addLine(to: point(sample.lon, sample.lat))
+                    }
+                    context.stroke(path, with: .color(p.accent.opacity(0.4)), lineWidth: 0.7)
                 }
-                context.stroke(path, with: .color(p.accent.opacity(0.4)), lineWidth: 0.7)
             }
 
-            // City dots
-            for city in MapData.cities {
-                let center = point(city.lon, city.lat)
+            // Station dots
+            for airport in flown {
+                let center = point(airport.lon, airport.lat)
                 let dot = CGRect(x: center.x - 1.8, y: center.y - 1.8, width: 3.6, height: 3.6)
                 context.fill(Path(ellipseIn: dot), with: .color(p.accentText))
             }
 
             // Home: filled square with dot-colored border
-            let home = point(MapData.home.lon, MapData.home.lat)
-            let square = CGRect(x: home.x - 2.4, y: home.y - 2.4, width: 4.8, height: 4.8)
-            context.fill(Path(square), with: .color(p.accent))
-            context.stroke(Path(square), with: .color(p.accentText), lineWidth: 0.8)
+            if let home {
+                let h = point(home.lon, home.lat)
+                let square = CGRect(x: h.x - 2.4, y: h.y - 2.4, width: 4.8, height: 4.8)
+                context.fill(Path(square), with: .color(p.accent))
+                context.stroke(Path(square), with: .color(p.accentText), lineWidth: 0.8)
+            }
 
-            // Current city: ring
-            if let current = MapData.cities.first(where: { $0.code == MapData.currentCityCode }) {
-                let center = point(current.lon, current.lat)
+            // Next destination: ring
+            if let next = model.nextFlight.flatMap({ Airports.find($0.to) }) {
+                let center = point(next.lon, next.lat)
                 let ring = CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10)
                 context.stroke(Path(ellipseIn: ring), with: .color(p.accent), lineWidth: 1)
             }
