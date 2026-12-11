@@ -115,7 +115,10 @@ enum CalendarCell {
 final class AppModel {
     // Navigation & appearance
     var tab: AppTab = .today
-    var themeOverride: AppTheme?
+    var themeOverride: AppTheme? {
+        didSet { UserDefaults.standard.set(themeOverride?.rawValue ?? "system", forKey: "themeOverride") }
+    }
+    var showingSettings = false
 
     // User data, saved on device whenever it changes
     var profile: Profile { didSet { save() } }
@@ -149,6 +152,9 @@ final class AppModel {
     var selectedDate: Date
 
     init() {
+        // Light by default; "System" is stored as "system" so it survives relaunch.
+        let storedTheme = UserDefaults.standard.string(forKey: "themeOverride") ?? AppTheme.light.rawValue
+        themeOverride = AppTheme(rawValue: storedTheme)
         let stored = UserDataStore.load()
         profile = stored.profile
         days = stored.days
@@ -159,6 +165,21 @@ final class AppModel {
         selectedDate = today
         displayedMonth = AppModel.calendar.dateInterval(of: .month, for: today)?.start ?? today
         syncCustomAirports()
+    }
+
+    /// Removes every roster day; profile, kit and places stay.
+    func clearRoster() {
+        days = [:]
+    }
+
+    /// Wipes everything on this iPhone and returns to sign-up.
+    func resetAll() {
+        days = [:]
+        places = []
+        kitDone = []
+        kitGroups = AppModel.defaultKit(for: .cabin)
+        tab = .today
+        profile = Profile()
     }
 
     private func save() {
