@@ -8,64 +8,15 @@ struct CityView: View {
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("LONDON · LOCAL \(model.cityClock) · 22°")
+            Kicker("\(model.cityStation.code) · \(model.cityStation.label)")
                 .padding(.top, 10)
                 .padding(.bottom, 3)
             ScreenTitle("City")
                 .padding(.bottom, 16)
-            CrewIntelCard()
-                .padding(.bottom, 14)
             NearbyCard()
                 .padding(.bottom, 14)
             QuickConvertCard()
         }
-    }
-}
-
-// MARK: - Crew intel
-
-private struct CrewIntelCard: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        VStack(spacing: 0) {
-            (Text("\(model.lhrFriends.count) friends")
-                .foregroundStyle(p.accentText)
-            + Text(" know London — ask before you go"))
-                .font(.hanken(13, .bold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(EdgeInsets(top: 12, leading: 18, bottom: 4, trailing: 18))
-
-            let friends = model.lhrFriends
-            ForEach(friends.indices, id: \.self) { index in
-                let friend = friends[index]
-                VStack(spacing: 0) {
-                    if index > 0 { Hairline() }
-                    HStack(spacing: 10) {
-                        Text(friend.initials)
-                            .font(.hanken(12, .heavy))
-                            .foregroundStyle(p.accentText)
-                            .frame(width: 36, height: 36)
-                            .background(p.fill, in: Circle())
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(friend.name)
-                                .font(.hanken(14, .bold))
-                            Text("LHR ×\(friend.lhrCount) · \(friend.role)")
-                                .font(.hanken(11.5))
-                                .foregroundStyle(p.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        AskTipsButton(friendID: friend.id)
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 54)
-                }
-            }
-        }
-        .padding(.vertical, 4)
-        .card()
     }
 }
 
@@ -80,7 +31,7 @@ private struct QuickConvertCard: View {
         VStack(alignment: .leading, spacing: 0) {
             (Text("Quick convert ")
                 .font(.hanken(13, .bold))
-            + Text("· mid-market, £1 = ₺55.30")
+            + Text("· approximate rates, not live")
                 .font(.hanken(13, .semibold))
                 .foregroundStyle(p.secondary))
                 .padding(.bottom, 10)
@@ -128,67 +79,6 @@ private struct QuickConvertCard: View {
     }
 }
 
-// MARK: - Venue list
-
-private struct VenueListCard: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        let venues = model.filteredVenues
-        VStack(spacing: 0) {
-            ForEach(venues.indices, id: \.self) { index in
-                let venue = venues[index]
-                VStack(spacing: 0) {
-                    if index > 0 { Hairline() }
-                    VenueRow(venue: venue)
-                }
-                .fadeInRise(delay: Double(index) * 0.018)
-                // Fresh identity per filter so rows re-run their staggered entrance.
-                .id("\(model.cityFilter.rawValue)-\(venue.id)")
-            }
-        }
-        .padding(.vertical, 4)
-        .card()
-    }
-}
-
-private struct VenueRow: View {
-    @Environment(\.palette) private var p
-    let venue: Venue
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(venue.name)
-                    .font(.hanken(15, .heavy))
-                    .tracking(-0.15)
-                    .layoutPriority(1)
-                if venue.isCrewFav {
-                    TagPill(text: "CREW FAV", foreground: p.accentText, background: p.accentSoft)
-                }
-                if let tag = venue.tag {
-                    TagPill(text: tag.uppercased(), foreground: p.secondary, background: p.fill)
-                }
-                Spacer(minLength: 8)
-                Text(venue.price)
-                    .font(.hanken(12.5, .bold))
-                    .foregroundStyle(p.secondary)
-            }
-            Text(venue.blurb)
-                .font(.hanken(13))
-                .foregroundStyle(p.secondary)
-                .lineSpacing(2)
-            Text(venue.distance)
-                .font(.hanken(11.5))
-                .foregroundStyle(p.tertiary)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 // MARK: - Nearby (MapKit)
 
 private struct NearbyCard: View {
@@ -196,18 +86,24 @@ private struct NearbyCard: View {
     @Environment(\.palette) private var p
     @State private var service = NearbyPlacesService()
     @State private var location = LocationProvider()
+    @State private var stationCenter: CLLocationCoordinate2D?
 
-    private var center: CLLocationCoordinate2D { location.coordinate ?? AppModel.hotelCoordinate }
+    private var station: AppModel.CityStation { model.cityStation }
+    private var center: CLLocationCoordinate2D? { location.coordinate ?? stationCenter }
     private var usingMyLocation: Bool { location.coordinate != nil }
     private var searchKey: String {
-        let c = center
-        return "\(model.nearbyCategories.map(\.rawValue).sorted())|\(String(format: "%.3f,%.3f", c.latitude, c.longitude))"
+        let c = center.map { String(format: "%.3f,%.3f", $0.latitude, $0.longitude) } ?? "none"
+        return "\(model.nearbyCategories.map(\.rawValue).sorted())|\(c)"
+    }
+
+    private var fallbackTitle: String {
+        station.hotel.isEmpty ? "Around \(station.code)" : "Near \(station.hotel)"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
-                Text(usingMyLocation ? "Near you" : "Nearby the hotel")
+                Text(usingMyLocation ? "Near you" : fallbackTitle)
                     .font(.hanken(13, .bold))
                 Spacer(minLength: 8)
                 locationControl
@@ -219,7 +115,7 @@ private struct NearbyCard: View {
             if location.isDenied || location.failed {
                 Text(location.isDenied
                      ? "Location is off for Layover — turn it on in Settings to search near you."
-                     : "Couldn't get your location — showing the hotel area.")
+                     : "Couldn't get your location — showing \(station.code) instead.")
                     .font(.hanken(12))
                     .foregroundStyle(p.secondary)
                     .padding(.horizontal, 18)
@@ -237,7 +133,7 @@ private struct NearbyCard: View {
                 } else if service.results.isEmpty {
                     Text(service.hasSearched
                          ? "Nothing found nearby for these categories."
-                         : "Pick a category above to search near the hotel.")
+                         : "Pick a category above to search nearby.")
                         .font(.hanken(12.5))
                         .foregroundStyle(p.secondary)
                 } else {
@@ -260,7 +156,11 @@ private struct NearbyCard: View {
             }
         }
         .card()
+        .task(id: station) {
+            stationCenter = await PlaceLookup.coordinate(forStation: station.code, hotel: station.hotel)
+        }
         .task(id: searchKey) {
+            guard let center else { return }
             await service.search(categories: model.nearbyCategories, around: center)
         }
         .onAppear {

@@ -138,30 +138,6 @@ struct TagPill: View {
     }
 }
 
-// MARK: - Ask tips (state shared between City and Atlas)
-
-struct AskTipsButton: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.palette) private var p
-    let friendID: String
-
-    var body: some View {
-        let sent = model.tipsSent.contains(friendID)
-        Button {
-            model.sendTips(to: friendID)
-        } label: {
-            Text(sent ? "Sent ✓" : "Ask tips")
-                .font(.hanken(12.5, .heavy))
-                .foregroundStyle(sent ? p.accentText : p.onAccent)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 40)
-                .background(sent ? p.accentSoft : p.accent, in: Capsule())
-        }
-        .buttonStyle(PressScale(0.96))
-        .disabled(sent)
-    }
-}
-
 // MARK: - Entrance animation (mirrors the prototype's tabIn keyframes)
 
 struct FadeInRise: ViewModifier {

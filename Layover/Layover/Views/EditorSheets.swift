@@ -108,8 +108,10 @@ struct DayEditorSheet: View {
                                     .foregroundStyle(.secondary)
                                 codeField("To", text: $flight.to)
                             }
-                            DatePicker("Departs", selection: $flight.departure)
-                            DatePicker("Arrives", selection: $flight.arrival)
+                            DatePicker("Departs (GMT)", selection: $flight.departure)
+                                .environment(\.timeZone, AppModel.gmt)
+                            DatePicker("Arrives (GMT)", selection: $flight.arrival)
+                                .environment(\.timeZone, AppModel.gmt)
                             Button("Remove flight", role: .destructive) {
                                 draft.flights.removeAll { $0.id == flight.id }
                             }
@@ -186,7 +188,7 @@ struct DayEditorSheet: View {
             start = last.arrival.addingTimeInterval(3600)
             from = last.to
         } else {
-            start = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: date) ?? date
+            start = AppModel.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: date) ?? date
             from = model.profile.base
         }
         let to = draft.flights.last == nil ? "" : (draft.flights.first?.from ?? "")

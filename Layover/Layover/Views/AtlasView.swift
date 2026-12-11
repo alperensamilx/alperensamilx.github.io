@@ -19,8 +19,9 @@ struct AtlasView: View {
             SectionHeader("Stamps")
             StampsCard()
                 .padding(.bottom, 8)
-            SectionHeader("Crew — \(model.allFriends.count) friends")
-            CrewCard()
+            SectionHeader("My places")
+            PlacesCard()
+                .padding(.bottom, 8)
         }
     }
 }
@@ -58,7 +59,7 @@ private struct LogCard: View {
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 16) {
             GridRow {
-                stat("\(model.stamps.count)", "stations")
+                stat("\(model.stationCount)", "stations")
                 stat("\(model.visitedCountries.count)", "countries")
             }
             GridRow {
@@ -129,115 +130,128 @@ private struct StampsCard: View {
     }
 }
 
-// MARK: - Crew network
+// MARK: - Places added by hand
 
-private struct CrewCard: View {
+private struct PlacesCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
+    @State private var adding = false
 
     var body: some View {
-        @Bindable var model = model
         VStack(spacing: 0) {
-            let friends = model.allFriends
-            ForEach(friends.indices, id: \.self) { index in
-                VStack(spacing: 0) {
-                    if index > 0 { Hairline() }
-                    FriendRow(friend: friends[index])
-                }
-            }
-
-            Hairline()
-            HStack(spacing: 8) {
-                TextField("Crew ID or name", text: $model.newFriendName)
+            if model.places.isEmpty {
+                Text("Add a country, city or airport yourself — it shows on the map and in your count.")
                     .font(.hanken(13))
-                    .submitLabel(.done)
-                    .onSubmit { model.addFriend() }
-                    .padding(.horizontal, 16)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(p.fill, in: Capsule())
-                    .overlay(Capsule().strokeBorder(p.hairline, lineWidth: 1))
-                    .accessibilityLabel("Add friend")
-                Button {
-                    model.addFriend()
-                } label: {
-                    Text("Add")
-                        .font(.hanken(13, .heavy))
-                        .foregroundStyle(p.onAccent)
-                        .padding(.horizontal, 18)
-                        .frame(minHeight: 44)
-                        .background(p.accent, in: Capsule())
-                }
-                .buttonStyle(PressScale(0.96))
+                    .foregroundStyle(p.secondary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
+            ForEach(model.places) { place in
+                VStack(spacing: 0) {
+                    if place.id != model.places.first?.id { Hairline() }
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(place.title)
+                                .font(.hanken(14, .heavy))
+                            Text(place.lat == nil ? "\(place.country) · not on map" : place.country)
+                                .font(.hanken(12))
+                                .foregroundStyle(p.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            model.places.removeAll { $0.id == place.id }
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 14))
+                                .foregroundStyle(p.tertiary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(place.title)")
+                    }
+                    .padding(.leading, 18)
+                    .padding(.trailing, 6)
+                    .frame(minHeight: 50)
+                }
+            }
+            Hairline()
+            Button {
+                adding = true
+            } label: {
+                Text("+ Add place")
+                    .font(.hanken(13, .heavy))
+                    .foregroundStyle(p.accentText)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .padding(.horizontal, 18)
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 4)
         }
         .padding(.vertical, 4)
         .card()
+        .sheet(isPresented: $adding) {
+            AddPlaceSheet()
+                .environment(model)
+                .tint(p.accent)
+        }
     }
 }
 
-private struct FriendRow: View {
+private struct AddPlaceSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.palette) private var p
-    let friend: Friend
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = CustomPlace()
+    @State private var searching = false
+
+    private var canSave: Bool {
+        !draft.city.trimmingCharacters(in: .whitespaces).isEmpty
+            && !draft.country.trimmingCharacters(in: .whitespaces).isEmpty
+    }
 
     var body: some View {
-        let expanded = model.expandedFriends.contains(friend.id)
-        VStack(spacing: 0) {
-            Button {
-                model.toggleExpanded(friend.id)
-            } label: {
-                HStack(spacing: 10) {
-                    Text(friend.initials)
-                        .font(.hanken(12, .heavy))
-                        .foregroundStyle(p.accentText)
-                        .frame(width: 36, height: 36)
-                        .background(p.fill, in: Circle())
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(friend.name)
-                            .font(.hanken(14, .bold))
-                        Text(friend.role)
-                            .font(.hanken(11.5))
-                            .foregroundStyle(p.secondary)
-                    }
-                    Spacer(minLength: 8)
-                    Text(friend.citiesLabel)
-                        .font(.hanken(12, .bold))
-                        .foregroundStyle(p.secondary)
-                    Text(expanded ? "▴" : "▾")
-                        .font(.hanken(11))
-                        .foregroundStyle(p.tertiary)
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Country (e.g. Japan)", text: $draft.country)
+                        .textContentType(.countryName)
+                    TextField("City (e.g. Osaka)", text: $draft.city)
+                        .textContentType(.addressCity)
+                    TextField("Airport code (optional, e.g. KIX)", text: $draft.code)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                } footer: {
+                    Text("Apple Maps finds it on the map. Nothing else leaves your iPhone.")
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 6)
-                .frame(minHeight: 56)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-
-            if expanded {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 6) {
-                        ForEach(friend.chips, id: \.self) { chip in
-                            Text(chip)
-                                .font(.hanken(10.5, .heavy))
-                                .tracking(0.42)
-                                .foregroundStyle(p.secondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(p.fill, in: Capsule())
-                        }
-                    }
-                    Text("Mutual with you: \(friend.mutual) cities")
-                        .font(.hanken(12))
-                        .foregroundStyle(p.secondary)
-                        .padding(.vertical, 10)
-                    AskTipsButton(friendID: friend.id)
+            .navigationTitle("Add place")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(EdgeInsets(top: 0, leading: 18, bottom: 14, trailing: 18))
+                ToolbarItem(placement: .confirmationAction) {
+                    if searching {
+                        ProgressView()
+                    } else {
+                        Button("Add") { Task { await save() } }
+                            .fontWeight(.bold)
+                            .disabled(!canSave)
+                    }
+                }
             }
         }
+    }
+
+    private func save() async {
+        searching = true
+        var place = draft
+        place.code = Airports.clean(place.code)
+        place.city = place.city.trimmingCharacters(in: .whitespaces)
+        place.country = place.country.trimmingCharacters(in: .whitespaces)
+        place = await PlaceLookup.locate(place)
+        model.places.append(place)
+        searching = false
+        dismiss()
     }
 }

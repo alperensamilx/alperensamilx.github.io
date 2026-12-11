@@ -26,6 +26,8 @@ struct TodayView: View {
                 EmptyFlightCard()
                     .padding(.bottom, 14)
             }
+            RestSection()
+                .padding(.bottom, 14)
             AtlasTeaser()
         }
     }
@@ -254,7 +256,7 @@ private struct DayRibbonCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Kicker("YOUR DAY")
                 Spacer()
-                Text("times local")
+                Text("times GMT")
                     .font(.hanken(11))
                     .foregroundStyle(p.tertiary)
             }
@@ -400,7 +402,7 @@ private struct AtlasTeaser: View {
                 Text("Atlas")
                     .font(.hanken(15, .heavy))
                 Spacer()
-                Text("\(model.stamps.count) stations · \(model.allFlights.count) flights")
+                Text("\(model.stationCount) stations · \(model.allFlights.count) flights")
                     .font(.hanken(12.5))
                     .foregroundStyle(p.secondary)
                 Text("→")

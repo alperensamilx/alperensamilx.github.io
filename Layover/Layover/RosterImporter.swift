@@ -85,7 +85,7 @@ enum RosterImporter {
 
     /// Supports 08.08.2026, 08/08/2026, 2026-08-08, 08AUG26, 08 AUG 2026 and 08 AUG.
     private static func findDate(in line: String, defaultYear: Int) -> (Date, Range<String.Index>)? {
-        let cal = Calendar.current
+        let cal = AppModel.calendar
         func make(_ y: Int, _ m: Int, _ d: Int) -> Date? {
             guard (1...12).contains(m), (1...31).contains(d) else { return nil }
             return cal.date(from: DateComponents(year: y, month: m, day: d))
@@ -114,7 +114,7 @@ enum RosterImporter {
         let times = after.matches(of: /\b([01]\d|2[0-3]):?([0-5]\d)\b/).map { (Int($0.1)!, Int($0.2)!) }
         guard airports.count >= 2, times.count >= 2 else { return nil }
 
-        let cal = Calendar.current
+        let cal = AppModel.calendar
         guard let dep = cal.date(bySettingHour: times[0].0, minute: times[0].1, second: 0, of: date),
               var arr = cal.date(bySettingHour: times[1].0, minute: times[1].1, second: 0, of: date) else { return nil }
         if arr <= dep { arr = arr.addingTimeInterval(86400) }
@@ -150,7 +150,7 @@ enum RosterImporter {
         var result = Result()
         var utc = Calendar(identifier: .gregorian)
         utc.timeZone = TimeZone(identifier: "UTC")!
-        let local = Calendar.current
+        let local = AppModel.calendar
 
         // Flights (GMT section only: those lines carry a full date).
         let flightPattern = /(TK\s?\d{1,4})\s+(P\s+)?([A-Z]{3})\/(\d{1,2}):(\d{2})\s+([A-Z]{3})\/(\d{2})([A-Z]{3})(\d{4})\s+(\d{1,2}):(\d{2})/
@@ -279,6 +279,7 @@ enum RosterImporter {
             f.timeZone = TimeZone(identifier: "UTC")
             f.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
         } else if value.count == 8 {
+            f.timeZone = AppModel.gmt
             f.dateFormat = "yyyyMMdd"
         } else {
             f.dateFormat = "yyyyMMdd'T'HHmmss"

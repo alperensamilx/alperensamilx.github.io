@@ -10,6 +10,7 @@ extension AppModel {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = AppModel.gmt
         f.dateFormat = "yyyy-MM-dd"
         return f
     }()
@@ -26,9 +27,19 @@ extension AppModel {
 
     // MARK: Formatting
 
+    /// The whole app works in GMT, like crew rosters do.
+    static let gmt = TimeZone(identifier: "GMT")!
+
+    static let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = gmt
+        return c
+    }()
+
     static func format(_ date: Date, _ pattern: String) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_GB")
+        f.timeZone = gmt
         f.dateFormat = pattern
         return f.string(from: date)
     }
@@ -143,6 +154,28 @@ extension AppModel {
         return LayoverInfo(station: f.to, minutes: minutes, hotel: hotel, onward: onward)
     }
 
+    // MARK: City
+
+    struct CityStation: Equatable {
+        let code: String
+        let label: String   // "ON LAYOVER", "NEXT LAYOVER", "HOME BASE"
+        let hotel: String
+    }
+
+    /// Where the City tab looks when location is off: the layover you are on,
+    /// else the next one, else home base.
+    var cityStation: CityStation {
+        let base = profile.base
+        if let last = allFlights.last(where: { $0.arrival <= now }), last.to != base,
+           nextFlight.map({ $0.from == last.to && $0.departure > now }) ?? true {
+            return CityStation(code: last.to, label: "ON LAYOVER", hotel: day(for: last.departure)?.hotel ?? "")
+        }
+        if let next = allFlights.first(where: { $0.departure > now && $0.to != base }) {
+            return CityStation(code: next.to, label: "NEXT LAYOVER", hotel: day(for: next.departure)?.hotel ?? "")
+        }
+        return CityStation(code: base, label: "HOME BASE", hotel: "")
+    }
+
     // MARK: Day ribbon
 
     /// Report, wheels up, on blocks, hotel (one hour after landing).
@@ -166,7 +199,7 @@ extension AppModel {
     // MARK: Roster month
 
     func shiftMonth(_ delta: Int) {
-        if let d = Calendar.current.date(byAdding: .month, value: delta, to: displayedMonth) {
+        if let d = AppModel.calendar.date(byAdding: .month, value: delta, to: displayedMonth) {
             displayedMonth = d
         }
     }
@@ -174,14 +207,14 @@ extension AppModel {
     var monthTitle: String { Self.format(displayedMonth, "MMMM yyyy") }
 
     var monthDates: [Date] {
-        let cal = Calendar.current
+        let cal = AppModel.calendar
         guard let range = cal.range(of: .day, in: .month, for: displayedMonth) else { return [] }
         return range.compactMap { cal.date(byAdding: .day, value: $0 - 1, to: displayedMonth) }
     }
 
     /// Monday-first grid with leading and trailing blanks.
     var rosterCalendarCells: [CalendarCell] {
-        let weekday = Calendar.current.component(.weekday, from: displayedMonth) // 1 = Sunday
+        let weekday = AppModel.calendar.component(.weekday, from: displayedMonth) // 1 = Sunday
         let leading = (weekday + 5) % 7
         var cells: [CalendarCell] = Array(repeating: .blank, count: leading)
         cells.append(contentsOf: monthDates.map { .day($0) })
@@ -225,7 +258,15 @@ extension AppModel {
     }
 
     var visitedCountries: Set<String> {
-        Set(stamps.compactMap { Airports.find($0.code)?.country }.filter { !$0.isEmpty })
+        let flown = stamps.compactMap { Airports.find($0.code)?.country }
+        return Set((flown + places.map(\.countryID)).filter { !$0.isEmpty })
+    }
+
+    /// Stations flown plus places added by hand (counted once each).
+    var stationCount: Int {
+        let flown = Set(stamps.map(\.code))
+        let extra = places.filter { $0.code.isEmpty || !flown.contains($0.code) }
+        return flown.count + extra.count
     }
 
     var totalBlockMinutes: Int {

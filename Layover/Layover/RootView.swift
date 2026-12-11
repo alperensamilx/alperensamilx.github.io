@@ -58,7 +58,6 @@ struct RootView: View {
         switch model.tab {
         case .today: TodayView()
         case .roster: RosterView()
-        case .rest: RestView()
         case .city: CityView()
         case .kit: KitView()
         case .atlas: AtlasView()
@@ -79,7 +78,7 @@ private struct TopBar: View {
                 .font(.hanken(17, .heavy))
                 .tracking(-0.17)
             Spacer()
-            Text("\(model.localClock) LOCAL")
+            Text("\(model.localClock) GMT")
                 .font(.hanken(12, .semibold))
                 .monospacedDigit()
                 .foregroundStyle(p.secondary)

@@ -34,11 +34,25 @@ struct UserDay: Codable, Equatable {
     var hotel: String = ""
 }
 
+/// A country / city / airport the user added to the Atlas by hand.
+struct CustomPlace: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var code: String = ""      // airport code, optional
+    var city: String = ""
+    var country: String = ""
+    var lat: Double?
+    var lon: Double?
+    var countryID: String = "" // ISO numeric id, matches world-countries.json
+
+    var title: String { code.isEmpty ? city : "\(code) · \(city)" }
+}
+
 struct UserData: Codable {
     var profile = Profile()
     var days: [String: UserDay] = [:]
     var kit: [KitGroup]?
     var kitDone: [String]?
+    var places: [CustomPlace]?
 }
 
 enum UserDataStore {
@@ -73,7 +87,13 @@ enum Airports {
         let country: String
     }
 
-    static func find(_ code: String) -> Airport? { byCode[code.uppercased()] }
+    static func find(_ code: String) -> Airport? {
+        let key = code.uppercased()
+        return byCode[key] ?? custom[key]
+    }
+
+    /// Airports the user added in the Atlas, kept in sync by AppModel.
+    static var custom: [String: Airport] = [:]
 
     /// Uppercased letters only, at most three.
     static func clean(_ code: String) -> String {

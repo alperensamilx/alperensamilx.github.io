@@ -173,6 +173,14 @@ struct WorldMapView: View {
                 context.fill(Path(ellipseIn: dot), with: .color(p.accentText))
             }
 
+            // Places added by hand
+            for place in model.places {
+                guard let lat = place.lat, let lon = place.lon else { continue }
+                let center = point(lon, lat)
+                let dot = CGRect(x: center.x - 1.8, y: center.y - 1.8, width: 3.6, height: 3.6)
+                context.fill(Path(ellipseIn: dot), with: .color(p.accentText))
+            }
+
             // Home: filled square with dot-colored border
             if let home {
                 let h = point(home.lon, home.lat)

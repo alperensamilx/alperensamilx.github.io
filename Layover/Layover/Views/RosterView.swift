@@ -153,8 +153,8 @@ private struct DayCell: View {
     let date: Date
 
     private var info: UserDay? { model.day(for: date) }
-    private var selected: Bool { Calendar.current.isDate(model.selectedDate, inSameDayAs: date) }
-    private var isToday: Bool { Calendar.current.isDateInToday(date) }
+    private var selected: Bool { AppModel.calendar.isDate(model.selectedDate, inSameDayAs: date) }
+    private var isToday: Bool { AppModel.calendar.isDate(date, inSameDayAs: Date()) }
 
     private var code: String {
         guard let info, info.type == .duty else { return "" }
@@ -167,7 +167,7 @@ private struct DayCell: View {
             model.selectedDate = date
         } label: {
             VStack(spacing: 2) {
-                Text("\(Calendar.current.component(.day, from: date))")
+                Text("\(AppModel.calendar.component(.day, from: date))")
                     .font(.hanken(13, isToday ? .heavy : .bold))
                     .monospacedDigit()
                     .underline(isToday, color: p.accent)

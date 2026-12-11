@@ -1,34 +1,24 @@
 import SwiftUI
 
-struct RestView: View {
+/// Rest calculator, shown as a section on Today.
+struct RestSection: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("EASA ORO.FTL.235 · SIMPLIFIED")
-                .padding(.top, 10)
-                .padding(.bottom, 3)
-            ScreenTitle("Rest")
-                .padding(.bottom, 16)
+            SectionHeader("Rest check")
             FormCard()
-            Text("Times in departure-base local · floors 12 h home, 10 h away.")
+            Text("Times GMT · EASA ORO.FTL.235, simplified · floors 12 h home, 10 h away.")
                 .font(.hanken(12))
                 .foregroundStyle(p.secondary)
                 .padding(.horizontal, 4)
                 .padding(.top, 8)
-                .padding(.bottom, 20)
+                .padding(.bottom, 14)
             ResultCard()
             fdpFootnote
                 .padding(.horizontal, 4)
                 .padding(.top, 10)
-            SectionHeader("Shift plan — 2 zones west")
-            ShiftPlanCard()
-                .padding(.bottom, 8)
-            Text("Anchor: the London evening · times BST.")
-                .font(.hanken(12))
-                .foregroundStyle(p.secondary)
-                .padding(.horizontal, 4)
         }
     }
 
@@ -82,6 +72,7 @@ private struct FormCard: View {
                 Spacer()
                 DatePicker("", selection: selection, displayedComponents: .hourAndMinute)
                     .labelsHidden()
+                    .environment(\.timeZone, AppModel.gmt)
                     .datePickerStyle(.compact)
                     .font(.hanken(15, .semibold))
                     .monospacedDigit()
@@ -139,46 +130,5 @@ private struct ResultCard: View {
             }
             .frame(minHeight: 42)
         }
-    }
-}
-
-// MARK: - Shift plan
-
-private struct ShiftPlanCard: View {
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        VStack(spacing: 0) {
-            let rows = AppModel.shiftRows
-            ForEach(rows.indices, id: \.self) { index in
-                let row = rows[index]
-                VStack(spacing: 0) {
-                    if index > 0 { Hairline() }
-                    HStack(spacing: 10) {
-                        Text(row.time)
-                            .font(.hanken(12, .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(p.secondary)
-                            .frame(width: 80, alignment: .leading)
-                        Text(row.label)
-                            .font(.hanken(13.5))
-                        Spacer(minLength: 0)
-                        switch row.pill {
-                        case .light:
-                            StatusPill(text: "LIGHT", foreground: p.amber, background: p.amberSoft)
-                        case .dark:
-                            StatusPill(text: "DARK", foreground: p.secondary, background: p.fill)
-                        case nil:
-                            EmptyView()
-                        }
-                    }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 2)
-                    .frame(minHeight: 46)
-                }
-            }
-        }
-        .padding(.vertical, 4)
-        .card()
     }
 }

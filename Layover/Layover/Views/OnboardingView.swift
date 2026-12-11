@@ -269,7 +269,7 @@ struct RosterImportSheet: View {
                             for (key, day) in result.days { model.days[key] = day }
                             if let first = sortedKeys.first, let date = AppModel.date(fromKey: first) {
                                 model.selectedDate = date
-                                model.displayedMonth = Calendar.current.dateInterval(of: .month, for: date)?.start ?? date
+                                model.displayedMonth = AppModel.calendar.dateInterval(of: .month, for: date)?.start ?? date
                             }
                             onImported(result.days.count)
                             dismiss()
