@@ -17,14 +17,7 @@ struct CityView: View {
                 .padding(.bottom, 14)
             NearbyCard()
                 .padding(.bottom, 14)
-            SegmentedPill(options: CityFilter.allCases.map { ($0, $0.rawValue) },
-                          selection: $model.cityFilter)
-                .padding(.bottom, 14)
-            if model.cityFilter == .shop {
-                QuickConvertCard()
-                    .padding(.bottom, 14)
-            }
-            VenueListCard()
+            QuickConvertCard()
         }
     }
 }

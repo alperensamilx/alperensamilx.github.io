@@ -27,14 +27,19 @@ final class NearbyPlacesService {
     private(set) var results: [NearbyPlace] = []
     private(set) var isLoading = false
     private(set) var hasSearched = false
+    private var latestSearch = UUID()
 
     func search(categories: Set<NearbyCategory>, around coordinate: CLLocationCoordinate2D) async {
         guard !categories.isEmpty else {
+            latestSearch = UUID()
+            isLoading = false
             results = []
             hasSearched = false
             return
         }
 
+        let token = UUID()
+        latestSearch = token
         isLoading = true
         let origin = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
 
@@ -65,6 +70,8 @@ final class NearbyPlacesService {
             return all
         }
 
+        // A newer search (e.g. once the location arrives) owns the results now.
+        guard token == latestSearch else { return }
         results = found.sorted { $0.distanceMeters < $1.distanceMeters }
         hasSearched = true
         isLoading = false
@@ -74,9 +81,9 @@ final class NearbyPlacesService {
     /// coordinate. Categories without a POI type (mall) fall back to a text search.
     nonisolated private static func lookup(_ category: NearbyCategory,
                                            around coordinate: CLLocationCoordinate2D) async -> [MKMapItem] {
-        if let poi = category.poiCategory {
+        if !category.poiCategories.isEmpty {
             let request = MKLocalPointsOfInterestRequest(center: coordinate, radius: 1500)
-            request.pointOfInterestFilter = MKPointOfInterestFilter(including: [poi])
+            request.pointOfInterestFilter = MKPointOfInterestFilter(including: category.poiCategories)
             if let response = try? await MKLocalSearch(request: request).start(),
                !response.mapItems.isEmpty {
                 return response.mapItems
@@ -91,13 +98,16 @@ final class NearbyPlacesService {
 }
 
 extension NearbyCategory {
-    var poiCategory: MKPointOfInterestCategory? {
+    var poiCategories: [MKPointOfInterestCategory] {
         switch self {
-        case .pharmacy: .pharmacy
-        case .atm: .atm
-        case .supermarket: .foodMarket
-        case .store: .store
-        case .mall: nil
+        case .eat: [.restaurant]
+        case .coffee: [.cafe, .bakery]
+        case .sights: [.museum, .park, .nationalPark, .theater]
+        case .pharmacy: [.pharmacy]
+        case .atm: [.atm]
+        case .supermarket: [.foodMarket]
+        case .store: [.store]
+        case .mall: []
         }
     }
 }

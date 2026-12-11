@@ -41,12 +41,15 @@ enum CityFilter: String, CaseIterable {
 }
 
 enum NearbyCategory: String, CaseIterable, Identifiable {
-    case pharmacy, atm, supermarket, mall, store
+    case eat, coffee, pharmacy, atm, supermarket, mall, store, sights
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .eat: "Eat"
+        case .coffee: "Coffee"
+        case .sights: "Sights"
         case .pharmacy: "Pharmacy"
         case .atm: "ATM"
         case .supermarket: "Supermarket"
@@ -58,6 +61,9 @@ enum NearbyCategory: String, CaseIterable, Identifiable {
     // Used as the MKLocalSearch natural-language query.
     var searchTerm: String {
         switch self {
+        case .eat: "Restaurant"
+        case .coffee: "Cafe"
+        case .sights: "Museum"
         case .pharmacy: "Pharmacy"
         case .atm: "ATM"
         case .supermarket: "Supermarket"
@@ -180,7 +186,7 @@ final class AppModel {
 
     // Nearby (MapKit) — defaults to the practical essentials; mall/market/store are opt-in.
     static let hotelCoordinate = CLLocationCoordinate2D(latitude: 51.5174, longitude: -0.1200)
-    var nearbyCategories: Set<NearbyCategory> = [.pharmacy, .atm]
+    var nearbyCategories: Set<NearbyCategory> = [.eat, .pharmacy]
 
     // Kit
     var kitGroups: [KitGroup] { didSet { save() } }

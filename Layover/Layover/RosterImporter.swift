@@ -41,6 +41,7 @@ enum RosterImporter {
     ]).union(months.keys)
 
     static func parseText(_ text: String) -> Result {
+        if let crewPlan = parseCrewPlan(text), !crewPlan.isEmpty { return crewPlan }
         var result = Result()
         let year = Calendar.current.component(.year, from: Date())
         let docYear = firstYear(in: text) ?? year
@@ -131,6 +132,113 @@ enum RosterImporter {
         if line.contains(/\b(SBY|STANDBY|RES|RESERVE|CALL FOR ROSTER)\b/) { return .standby }
         if line.contains(/\b(OFF|DAY OFF|REQ|LEAVE)\b/) { return .off }
         return nil
+    }
+
+    // MARK: - "Ekip Planlama Sistemi" monthly programme (Turkish Airlines)
+
+    private static let turkishMonths = ["OCA": 1, "SUB": 2, "MAR": 3, "NIS": 4, "MAY": 5, "HAZ": 6,
+                                        "TEM": 7, "AGU": 8, "EYL": 9, "EKI": 10, "KAS": 11, "ARA": 12]
+
+    /// Reads the monthly crew programme PDF. Flight lines in its GMT section look like
+    /// "TK044 IST/23:00 CPT/11DEC2026" followed by the arrival time; the date is the
+    /// arrival date (GMT). A row of one code per day gives the day types:
+    /// IBB/IBC/BI day off, IBX non-counted day off (shown as IR off), CFR call for roster.
+    static func parseCrewPlan(_ text: String) -> Result? {
+        let upper = text.uppercased()
+        guard upper.contains("EKIP PLANLAMA") || upper.contains("AYLIK UCUS PROGRAMI") else { return nil }
+
+        var result = Result()
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let local = Calendar.current
+
+        // Flights (GMT section only: those lines carry a full date).
+        let flightPattern = /(TK\s?\d{1,4})\s+(P\s+)?([A-Z]{3})\/(\d{1,2}):(\d{2})\s+([A-Z]{3})\/(\d{2})([A-Z]{3})(\d{4})\s+(\d{1,2}):(\d{2})/
+        var flights: [UserFlight] = []
+        var seen = Set<String>()
+        for m in upper.matches(of: flightPattern) {
+            guard let month = months[String(m.8)],
+                  let arr = utc.date(from: DateComponents(year: Int(m.9), month: month, day: Int(m.7),
+                                                          hour: Int(m.10), minute: Int(m.11))),
+                  var dep = utc.date(from: DateComponents(year: Int(m.9), month: month, day: Int(m.7),
+                                                          hour: Int(m.4), minute: Int(m.5))) else { continue }
+            if dep >= arr { dep = dep.addingTimeInterval(-86400) }
+            let number = String(m.1).replacingOccurrences(of: " ", with: "")
+            let id = "\(number)-\(dep.timeIntervalSince1970)"
+            guard seen.insert(id).inserted else { continue }
+            flights.append(UserFlight(number: number, from: String(m.3), to: String(m.6),
+                                      departure: dep, arrival: arr))
+        }
+
+        // Day codes: the first line made only of short codes, one per day of the period.
+        if let period = upper.firstMatch(of: /PERIOD:\s*(\d{2})([A-Z]{3})/),
+           let month = turkishMonths[String(period.2)] {
+            let year = flights.first.map { local.component(.year, from: $0.arrival) }
+                ?? crewPlanYear(upper, periodMonth: month)
+            let codeLine = upper.components(separatedBy: .newlines).first { line in
+                let tokens = line.split(separator: " ")
+                return tokens.count >= 28 && tokens.allSatisfy { $0.count >= 2 && $0.count <= 4 && $0.allSatisfy(\.isLetter) }
+            }
+            if let codeLine,
+               let start = local.date(from: DateComponents(year: year, month: month, day: Int(period.1))) {
+                for (index, code) in codeLine.split(separator: " ").enumerated() {
+                    guard let date = local.date(byAdding: .day, value: index, to: start) else { continue }
+                    let code = String(code)
+                    result.days[AppModel.key(date)] = UserDay(type: crewPlanDayType(code), note: code)
+                }
+            }
+        }
+
+        for flight in flights {
+            let key = AppModel.key(flight.departure)
+            var day = result.days[key] ?? UserDay(type: .duty)
+            day.type = .duty
+            day.flights.append(flight)
+            result.days[key] = day
+        }
+
+        // Layover hotels from the legend ("DAC Crown Plaza Airport Hotel ...").
+        var hotels: [String: String] = [:]
+        for line in text.components(separatedBy: .newlines) {
+            guard let m = line.firstMatch(of: /^([A-Z]{3})\s+(.*\b[Hh][Oo][Tt][Ee][Ll]\b.*)$/) else { continue }
+            var name = String(m.2)
+            for cut in [" STATION INFO", " None", " http", " IBS."] {
+                if let r = name.range(of: cut) { name = String(name[..<r.lowerBound]) }
+            }
+            hotels[String(m.1)] = name.trimmingCharacters(in: .whitespaces)
+        }
+        let sorted = flights.sorted { $0.departure < $1.departure }
+        for (i, flight) in sorted.enumerated() {
+            guard let hotel = hotels[flight.to], i + 1 < sorted.count, sorted[i + 1].from == flight.to,
+                  sorted[i + 1].departure.timeIntervalSince(flight.arrival) > 8 * 3600 else { continue }
+            let key = AppModel.key(flight.arrival)
+            var day = result.days[key] ?? UserDay(type: .duty)
+            day.hotel = hotel
+            result.days[key] = day
+        }
+
+        for key in result.days.keys {
+            result.days[key]?.flights.sort { $0.departure < $1.departure }
+            if !(result.days[key]?.flights.isEmpty ?? true) { result.days[key]?.note = "" }
+        }
+        return result
+    }
+
+    private static func crewPlanDayType(_ code: String) -> RosterDayType {
+        switch code {
+        case "IBX": .irOff
+        case "IBB", "IBC", "BI", "IBS", "OFF": .off
+        case "CFR", "SBY", "RES": .standby
+        default: .duty
+        }
+    }
+
+    /// Year of the period when no flight gives it: "Printed 21NOV2026" for a December roster.
+    private static func crewPlanYear(_ upper: String, periodMonth: Int) -> Int {
+        let fallback = Calendar.current.component(.year, from: Date())
+        guard let m = upper.firstMatch(of: /PRINTED\s+\d{2}([A-Z]{3})(\d{4})/),
+              let printedMonth = months[String(m.1)], let year = Int(m.2) else { return fallback }
+        return periodMonth < printedMonth ? year + 1 : year
     }
 
     // MARK: - Calendar export (.ics)
