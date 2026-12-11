@@ -23,7 +23,7 @@
 <main>
   <p class="kicker mono">LAYOVER</p>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated 22 November 2026</p>
+  <p class="updated">Last updated 11 December 2026</p>
 
   <p>
     Layover is a personal iOS app built by Alperen Şamil İlmaz. This policy explains,
@@ -36,8 +36,8 @@
     <p>
       <strong>Layover does not collect, store, transmit, or share any personal data.</strong>
       Everything you see runs on your device. The single exception is the
-      “Nearby the hotel” card, which asks Apple Maps for places around the layover
-      hotel — see below.
+      nearby places card on the City tab, which asks Apple Maps for places around you
+      (or around the layover hotel) — see below.
     </p>
   </div>
 
@@ -47,18 +47,22 @@
     <li>No analytics, crash reporting, or usage tracking</li>
     <li>No advertising or ad networks</li>
     <li>No third-party SDKs</li>
-    <li>No access to your location, contacts, camera, microphone, or photos</li>
+    <li>No access to your contacts, camera, microphone, or photos</li>
+    <li>Location is used only if you tap “Use my location”, only while the app is open, and is never saved</li>
     <li>No internet use of its own — apart from the Apple Maps place search described below, the app works fully offline</li>
   </ul>
 
   <h2>Nearby places search (Apple Maps)</h2>
   <p>
-    On the City tab, the “Nearby the hotel” card can look up practical places —
-    pharmacies, ATMs, supermarkets, malls, and shops — around the layover hotel. This uses
-    Apple's MapKit, so the search is sent to Apple Maps. What's sent is the category you
-    chose (for example “Pharmacy”) and the fixed coordinates of the sample hotel. It does
-    <strong>not</strong> use your device's location, and Layover never asks for location
-    permission. The app doesn't attach any account, identifier, or other personal data to
+    On the City tab, the nearby places card can look up practical places —
+    pharmacies, ATMs, supermarkets, malls, and shops. This uses Apple's MapKit, so the
+    search is sent to Apple Maps. What's sent is the category you chose (for example
+    “Pharmacy”) and a coordinate. By default that coordinate is the sample layover hotel.
+    If you tap <strong>“Use my location”</strong>, iOS asks for permission, and if you allow
+    it the app uses your current location — only while the app is open — as the search
+    point instead. Your location is kept in memory for the search only; it is never saved
+    on the device, never sent to us, and never shared with anyone other than Apple Maps for
+    that search. You can turn it off any time in Settings → Layover → Location. The app doesn't attach any account, identifier, or other personal data to
     the request, and nothing from the search is saved on the device or anywhere else. Apple's
     handling of Maps requests is covered by
     <a href="https://www.apple.com/legal/privacy/" style="color:#5eead4; text-decoration: underline;">Apple's privacy policy</a>.

@@ -41,15 +41,8 @@ final class NearbyPlacesService {
         let found = await withTaskGroup(of: [NearbyPlace].self) { group -> [NearbyPlace] in
             for category in categories {
                 group.addTask {
-                    let request = MKLocalSearch.Request()
-                    request.naturalLanguageQuery = category.searchTerm
-                    request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 2000, longitudinalMeters: 2000)
-                    request.resultTypes = .pointOfInterest
-
-                    guard let response = try? await MKLocalSearch(request: request).start() else {
-                        return []
-                    }
-                    return response.mapItems.prefix(3).compactMap { item -> NearbyPlace? in
+                    let items = await Self.lookup(category, around: coordinate)
+                    return items.compactMap { item -> NearbyPlace? in
                         guard let name = item.name else { return nil }
                         let itemLocation = CLLocation(
                             latitude: item.placemark.coordinate.latitude,
@@ -62,6 +55,9 @@ final class NearbyPlacesService {
                             address: item.placemark.thoroughfare
                         )
                     }
+                    .sorted { $0.distanceMeters < $1.distanceMeters }
+                    .prefix(3)
+                    .map { $0 }
                 }
             }
             var all: [NearbyPlace] = []
@@ -72,5 +68,36 @@ final class NearbyPlacesService {
         results = found.sorted { $0.distanceMeters < $1.distanceMeters }
         hasSearched = true
         isLoading = false
+    }
+
+    /// Apple's point-of-interest lookup searches strictly within a radius of the
+    /// coordinate. Categories without a POI type (mall) fall back to a text search.
+    nonisolated private static func lookup(_ category: NearbyCategory,
+                                           around coordinate: CLLocationCoordinate2D) async -> [MKMapItem] {
+        if let poi = category.poiCategory {
+            let request = MKLocalPointsOfInterestRequest(center: coordinate, radius: 1500)
+            request.pointOfInterestFilter = MKPointOfInterestFilter(including: [poi])
+            if let response = try? await MKLocalSearch(request: request).start(),
+               !response.mapItems.isEmpty {
+                return response.mapItems
+            }
+        }
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = category.searchTerm
+        request.region = MKCoordinateRegion(center: coordinate, latitudinalMeters: 3000, longitudinalMeters: 3000)
+        request.resultTypes = .pointOfInterest
+        return (try? await MKLocalSearch(request: request).start())?.mapItems ?? []
+    }
+}
+
+extension NearbyCategory {
+    var poiCategory: MKPointOfInterestCategory? {
+        switch self {
+        case .pharmacy: .pharmacy
+        case .atm: .atm
+        case .supermarket: .foodMarket
+        case .store: .store
+        case .mall: nil
+        }
     }
 }
