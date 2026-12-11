@@ -55,17 +55,6 @@ private struct ProfileCard: View {
                         .foregroundStyle(p.secondary)
                 }
                 Spacer(minLength: 8)
-                Button {
-                    model.showingProfile = true
-                } label: {
-                    Text("Edit")
-                        .font(.hanken(12.5, .heavy))
-                        .foregroundStyle(p.accentText)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 34)
-                        .background(p.accentSoft, in: Capsule())
-                }
-                .buttonStyle(PressScale())
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 8)

@@ -3,13 +3,11 @@ import Combine
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var systemScheme
 
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    private var effectiveTheme: AppTheme {
-        model.themeOverride ?? (systemScheme == .dark ? .dark : .light)
-    }
+    // Light only for now; a Settings tab will offer the dark theme later.
+    private let effectiveTheme: AppTheme = .light
 
     var body: some View {
         @Bindable var model = model
@@ -17,7 +15,7 @@ struct RootView: View {
         ZStack {
             palette.bg.ignoresSafeArea()
             VStack(spacing: 0) {
-                TopBar(theme: effectiveTheme)
+                TopBar()
                 ZStack(alignment: .bottom) {
                     ScrollView(showsIndicators: false) {
                         tabContent
@@ -35,8 +33,7 @@ struct RootView: View {
         .foregroundStyle(palette.ink)
         .tint(palette.accent)
         .environment(\.palette, palette)
-        .animation(.easeInOut(duration: 0.25), value: effectiveTheme)
-        .preferredColorScheme(model.themeOverride.map { $0 == .dark ? ColorScheme.dark : ColorScheme.light })
+        .preferredColorScheme(.light)
         .onReceive(timer) { _ in
             model.tick()
         }
@@ -70,7 +67,6 @@ struct RootView: View {
 private struct TopBar: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
-    let theme: AppTheme
 
     var body: some View {
         HStack(spacing: 10) {
@@ -82,28 +78,10 @@ private struct TopBar: View {
                 .font(.hanken(12, .semibold))
                 .monospacedDigit()
                 .foregroundStyle(p.secondary)
-            circleButton(system: theme == .light ? "moon" : "sun.max", label: "Toggle appearance") {
-                model.themeOverride = theme == .dark ? .light : .dark
-            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
         .padding(.bottom, 8)
-    }
-
-    private func circleButton(system: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: system)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(p.ink)
-                .frame(width: 36, height: 36)
-                .background(p.card, in: Circle())
-                .overlay(Circle().strokeBorder(p.hairline, lineWidth: 1))
-                .shadow(color: p.shadow1, radius: 1, y: 1)
-                .shadow(color: p.shadow2, radius: 12, y: 8)
-        }
-        .buttonStyle(PressScale(0.93))
-        .accessibilityLabel(label)
     }
 }
 
