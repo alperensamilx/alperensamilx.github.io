@@ -40,6 +40,15 @@ enum PlaceLookup {
         return near
     }
 
+    /// Town or city name for the header ("Istanbul"), from Apple's reverse geocoder.
+    static func cityName(at coordinate: CLLocationCoordinate2D) async -> String? {
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first
+        let parts = [placemark?.locality, placemark?.administrativeArea].compactMap { $0 }
+        guard let first = parts.first else { return nil }
+        return parts.count > 1 && parts[1] != first ? "\(first), \(parts[1])" : first
+    }
+
     /// Even-odd point-in-polygon test against the bundled world shapes.
     static func countryID(lon: Double, lat: Double) -> String? {
         for country in WorldGeometry.countries {

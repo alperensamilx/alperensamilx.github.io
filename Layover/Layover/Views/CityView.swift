@@ -5,17 +5,33 @@ struct CityView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
 
+    @State private var location = LocationProvider()
+    @State private var placeName: String?
+
+    private var kicker: String {
+        if location.coordinate != nil, let placeName { return "\(placeName.uppercased()) · NEAR YOU" }
+        return "\(model.cityStation.code) · \(model.cityStation.label)"
+    }
+
     var body: some View {
         @Bindable var model = model
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("\(model.cityStation.code) · \(model.cityStation.label)")
+            Kicker(kicker)
                 .padding(.top, 10)
                 .padding(.bottom, 3)
             ScreenTitle("City")
                 .padding(.bottom, 16)
-            NearbyCard()
+            NearbyCard(location: location)
                 .padding(.bottom, 14)
             QuickConvertCard()
+        }
+        .onAppear {
+            // Ask once on first visit; afterwards refresh quietly while allowed.
+            if location.status == .notDetermined || location.isAuthorized { location.request() }
+        }
+        .task(id: location.coordinate.map { "\(Int($0.latitude * 100)),\(Int($0.longitude * 100))" }) {
+            guard let c = location.coordinate else { placeName = nil; return }
+            placeName = await PlaceLookup.cityName(at: c)
         }
     }
 }
@@ -85,7 +101,7 @@ private struct NearbyCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
     @State private var service = NearbyPlacesService()
-    @State private var location = LocationProvider()
+    let location: LocationProvider
     @State private var stationCenter: CLLocationCoordinate2D?
 
     private var station: AppModel.CityStation { model.cityStation }
@@ -162,10 +178,6 @@ private struct NearbyCard: View {
         .task(id: searchKey) {
             guard let center else { return }
             await service.search(categories: model.nearbyCategories, around: center)
-        }
-        .onAppear {
-            // Already allowed earlier: refresh the position without asking again.
-            if location.isAuthorized { location.request() }
         }
     }
 

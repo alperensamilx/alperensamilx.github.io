@@ -91,13 +91,14 @@ struct KitGroup: Identifiable, Codable, Equatable {
 // MARK: - Roster types
 
 enum RosterDayType: String, Codable, CaseIterable {
-    case duty, standby, irOff, off
+    case duty, cfr, standby, irOff, off
 
     var name: String {
         switch self {
         case .duty: "Duty"
+        case .cfr: "CFR"
         case .standby: "Standby"
-        case .irOff: "IR off"
+        case .irOff: "ER off"
         case .off: "Day off"
         }
     }

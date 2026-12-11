@@ -154,6 +154,47 @@ extension AppModel {
         return LayoverInfo(station: f.to, minutes: minutes, hotel: hotel, onward: onward)
     }
 
+    // MARK: Rest from the roster
+
+    struct DutyRest {
+        let start: Date
+        let end: Date
+        let restEnd: Date
+        let station: String?     // away rest station; nil = home
+        let fromRoster: Bool     // rest end given by the roster, not calculated
+        var dutyMinutes: Int { Int(end.timeIntervalSince(start) / 60) }
+        var restMinutes: Int { Int(restEnd.timeIntervalSince(end) / 60) }
+    }
+
+    /// Every duty with its rest: the roster's own figures when it has them,
+    /// otherwise report before the first flight to 30 min after the last, with
+    /// the simplified floors (12 h home, 10 h away, never less than the duty).
+    var dutyRests: [DutyRest] {
+        days.values.compactMap { day -> DutyRest? in
+            if let start = day.dutyStart, let end = day.dutyEnd {
+                let station = day.restStation
+                let restEnd = day.restEnd ?? end.addingTimeInterval(Self.minRest(duty: end.timeIntervalSince(start), away: station != nil))
+                return DutyRest(start: start, end: end, restEnd: restEnd, station: station, fromRoster: day.restEnd != nil)
+            }
+            guard let first = day.flights.first, let last = day.flights.last else { return nil }
+            let start = first.departure.addingTimeInterval(-Double(profile.reportMinutes) * 60)
+            let end = last.arrival.addingTimeInterval(30 * 60)
+            let station: String? = last.to == profile.base || last.to.isEmpty ? nil : last.to
+            let restEnd = end.addingTimeInterval(Self.minRest(duty: end.timeIntervalSince(start), away: station != nil))
+            return DutyRest(start: start, end: end, restEnd: restEnd, station: station, fromRoster: false)
+        }
+        .sorted { $0.start < $1.start }
+    }
+
+    private static func minRest(duty: TimeInterval, away: Bool) -> TimeInterval {
+        max(away ? 10 * 3600 : 12 * 3600, duty)
+    }
+
+    /// The duty you are on or resting from, else the next one.
+    var currentDutyRest: DutyRest? {
+        dutyRests.first { $0.restEnd > now }
+    }
+
     // MARK: City
 
     struct CityStation: Equatable {
@@ -231,8 +272,10 @@ extension AppModel {
             counts[d.type, default: 0] += 1
             block += d.flights.reduce(0) { $0 + $1.blockMinutes }
         }
-        let parts = RosterDayType.allCases.map { type in
-            "\(counts[type] ?? 0) \(type == .irOff ? type.name : type.name.lowercased())"
+        let parts = RosterDayType.allCases.compactMap { type -> String? in
+            let n = counts[type] ?? 0
+            guard n > 0 || type == .duty else { return nil }
+            return "\(n) \(type == .duty || type == .standby || type == .off ? type.name.lowercased() : type.name)"
         }
         return parts.joined(separator: " · ") + " · block " + Self.hhmm(block)
     }

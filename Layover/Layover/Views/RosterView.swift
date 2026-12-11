@@ -123,8 +123,8 @@ private struct CalendarCard: View {
 
             HStack(spacing: 14) {
                 legend(color: p.accent, filled: true, label: "Duty")
-                legend(color: p.accent, filled: false, label: "Standby")
-                legend(color: p.secondary, filled: true, label: "IR off")
+                legend(color: p.downRed, filled: true, label: "CFR")
+                legend(color: p.secondary, filled: true, label: "ER off")
                 legend(color: p.tertiary, filled: true, label: "Day off")
             }
             .padding(.top, 12)
@@ -188,13 +188,15 @@ private struct DayCell: View {
         .buttonStyle(.plain)
     }
 
-    // Colour rules: duty filled teal, standby teal ring, IR off dark grey,
+    // Colour rules: duty filled teal, CFR red, standby teal ring, ER off dark grey,
     // requested day off light grey, nothing entered stays blank.
     @ViewBuilder
     private var dot: some View {
         switch info?.type {
         case .duty:
             Circle().fill(p.accent).frame(width: 6, height: 6)
+        case .cfr:
+            Circle().fill(p.downRed).frame(width: 6, height: 6)
         case .standby:
             Circle().strokeBorder(p.accent, lineWidth: 1.5).frame(width: 6, height: 6)
         case .irOff:
@@ -287,6 +289,7 @@ private struct DayDetailCard: View {
 
     private func typeChip(_ type: RosterDayType) -> some View {
         let colors: (fg: Color, bg: Color) = switch type {
+        case .cfr: (p.downRed, p.downRed.opacity(0.12))
         case .duty, .standby: (p.accentText, p.accentSoft)
         case .irOff, .off: (p.secondary, p.fill)
         }

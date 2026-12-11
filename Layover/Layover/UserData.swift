@@ -32,6 +32,11 @@ struct UserDay: Codable, Equatable {
     var note: String = ""
     var flights: [UserFlight] = []
     var hotel: String = ""
+    // Duty period from the roster (GMT), when it gives one.
+    var dutyStart: Date?
+    var dutyEnd: Date?
+    var restEnd: Date?        // when the minimum rest after this duty ends
+    var restStation: String?  // set when that rest is taken away from base
 }
 
 /// A country / city / airport the user added to the Atlas by hand.

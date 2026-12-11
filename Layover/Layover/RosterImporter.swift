@@ -128,8 +128,9 @@ enum RosterImporter {
     }
 
     private static func dayMarker(in line: String) -> RosterDayType? {
-        if line.contains(/\bIR\b/) { return .irOff }
-        if line.contains(/\b(SBY|STANDBY|RES|RESERVE|CALL FOR ROSTER)\b/) { return .standby }
+        if line.contains(/\b(IR|ER)\b/) { return .irOff }
+        if line.contains(/\b(CFR|CALL FOR ROSTER)\b/) { return .cfr }
+        if line.contains(/\b(SBY|STANDBY|RES|RESERVE)\b/) { return .standby }
         if line.contains(/\b(OFF|DAY OFF|REQ|LEAVE)\b/) { return .off }
         return nil
     }
@@ -217,6 +218,53 @@ enum RosterImporter {
             result.days[key] = day
         }
 
+        // Duty periods and rest: "GMB: 06ARA 15:00 ... GMS: 07ARA 00:20 UGS: 8:50 YI/YDS: DAC/24:10",
+        // and "DSB: 09ARA 20:59" for the end of the rest back at base.
+        if let period = upper.firstMatch(of: /PERIOD:\s*(\d{2})([A-Z]{3})/),
+           let periodMonth = turkishMonths[String(period.2)] {
+            let baseYear = flights.first.map { local.component(.year, from: $0.arrival) }
+                ?? crewPlanYear(upper, periodMonth: periodMonth)
+            func stamp(_ d: Substring, _ mon: Substring, _ h: Substring, _ m: Substring) -> Date? {
+                guard let month = turkishMonths[String(mon)] else { return nil }
+                let year = month < periodMonth ? baseYear + 1 : baseYear
+                return utc.date(from: DateComponents(year: year, month: month, day: Int(d), hour: Int(h), minute: Int(m)))
+            }
+            struct Duty { var start: Date; var end: Date; var station: String?; var rest: Int? }
+            var duties: [Duty] = []
+            let dutyPattern = /GMB:\s*(\d{2})([A-Z]{3})\s+(\d{1,2}):(\d{2})(?:(?!GMB:)[\s\S])*?GMS:\s*(\d{2})([A-Z]{3})\s+(\d{1,2}):(\d{2})\s+UGS:\s*\d+:\d{2}(?:\s+YI\/YDS:\s*([A-Z]{3})\/(\d+):(\d{2}))?/
+            for m in upper.matches(of: dutyPattern) {
+                guard let start = stamp(m.1, m.2, m.3, m.4), let end = stamp(m.5, m.6, m.7, m.8), end > start else { continue }
+                var duty = Duty(start: start, end: end)
+                if let st = m.9, let h = m.10, let mm = m.11, let hh = Int(h), let mi = Int(mm) {
+                    duty.station = String(st); duty.rest = hh * 60 + mi
+                }
+                if !duties.contains(where: { $0.start == start }) { duties.append(duty) }
+            }
+            duties.sort { $0.start < $1.start }
+            let homeRests = upper.matches(of: /DSB:\s*(\d{2})([A-Z]{3})\s+(\d{1,2}):(\d{2})/)
+                .compactMap { stamp($0.1, $0.2, $0.3, $0.4) }
+            for duty in duties {
+                let restEnd: Date?
+                if let minutes = duty.rest {
+                    restEnd = duty.end.addingTimeInterval(Double(minutes) * 60)
+                } else {
+                    // The home rest that follows this duty, before the next duty starts.
+                    let next = duties.first { $0.start > duty.start }?.start ?? .distantFuture
+                    restEnd = homeRests.filter { $0 > duty.end && $0 <= next.addingTimeInterval(36 * 3600) }.min()
+                }
+                // File the duty on the day of its first flight, so it sits with its flights.
+                let first = flights.filter { $0.departure >= duty.start && $0.departure < duty.end }
+                    .map(\.departure).min() ?? duty.start
+                let key = AppModel.key(first)
+                var day = result.days[key] ?? UserDay(type: .duty)
+                day.dutyStart = duty.start
+                day.dutyEnd = duty.end
+                day.restEnd = restEnd
+                day.restStation = duty.station
+                result.days[key] = day
+            }
+        }
+
         for key in result.days.keys {
             result.days[key]?.flights.sort { $0.departure < $1.departure }
             if !(result.days[key]?.flights.isEmpty ?? true) { result.days[key]?.note = "" }
@@ -228,7 +276,8 @@ enum RosterImporter {
         switch code {
         case "IBX": .irOff
         case "IBB", "IBC", "BI", "IBS", "OFF": .off
-        case "CFR", "SBY", "RES": .standby
+        case "CFR": .cfr
+        case "SBY", "RES": .standby
         default: .duty
         }
     }
