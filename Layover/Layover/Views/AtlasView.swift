@@ -6,7 +6,7 @@ struct AtlasView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("SINCE 2019 · IST BASE")
+            Kicker(model.profile.base.isEmpty ? "MY ATLAS" : "\(model.profile.base) BASE")
                 .padding(.top, 10)
                 .padding(.bottom, 3)
             ScreenTitle("Atlas")
@@ -28,34 +28,42 @@ struct AtlasView: View {
 // MARK: - Map
 
 private struct MapCard: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             WorldMapView()
-            Text("Teal — flown · filled square — home · ringed — this week: LHR")
+            Text(caption)
                 .font(.hanken(11.5))
                 .foregroundStyle(p.secondary)
         }
         .padding(16)
         .card()
     }
+
+    private var caption: String {
+        var parts = ["Teal — flown", "filled square — home"]
+        if let next = model.nextFlight?.to { parts.append("ringed — next: \(next)") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 // MARK: - The log
 
 private struct LogCard: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 16) {
             GridRow {
-                stat("20", "countries")
-                stat("6", "continents")
+                stat("\(model.stamps.count)", "stations")
+                stat("\(model.visitedCountries.count)", "countries")
             }
             GridRow {
-                stat("4,180", "block hours")
-                stat("3", "new this year")
+                stat("\(model.allFlights.count)", "flights logged")
+                stat(AppModel.hhmm(model.totalBlockMinutes), "block hours")
             }
         }
         .padding(.horizontal, 18)
@@ -80,23 +88,33 @@ private struct LogCard: View {
 // MARK: - Stamps
 
 private struct StampsCard: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
 
     var body: some View {
         VStack(spacing: 0) {
-            let stamps = AppModel.stamps
+            let stamps = model.stamps
+            if stamps.isEmpty {
+                Text("Stations you fly to show up here once you add duties in Roster.")
+                    .font(.hanken(13))
+                    .foregroundStyle(p.secondary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             ForEach(stamps.indices, id: \.self) { index in
                 let stamp = stamps[index]
+                let thisWeek = abs(stamp.lastVisit.timeIntervalSince(model.now)) < 7 * 86400
                 VStack(spacing: 0) {
                     if index > 0 { Hairline() }
                     HStack(spacing: 10) {
-                        Text(stamp.title)
+                        Text(stamp.code)
                             .font(.hanken(14, .heavy))
-                        if stamp.isThisWeek {
+                        if thisWeek {
                             TagPill(text: "THIS WEEK", foreground: p.accentText, background: p.accentSoft)
                         }
                         Spacer()
-                        Text(stamp.detail)
+                        Text("\(stamp.visits)× · \(AppModel.format(stamp.lastVisit, "d MMM yyyy"))")
                             .font(.hanken(12))
                             .foregroundStyle(p.secondary)
                     }

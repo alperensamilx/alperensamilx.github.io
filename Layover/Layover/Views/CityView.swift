@@ -202,14 +202,36 @@ private struct NearbyCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
     @State private var service = NearbyPlacesService()
+    @State private var location = LocationProvider()
+
+    private var center: CLLocationCoordinate2D { location.coordinate ?? AppModel.hotelCoordinate }
+    private var usingMyLocation: Bool { location.coordinate != nil }
+    private var searchKey: String {
+        let c = center
+        return "\(model.nearbyCategories.map(\.rawValue).sorted())|\(String(format: "%.3f,%.3f", c.latitude, c.longitude))"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Nearby the hotel")
-                .font(.hanken(13, .bold))
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
+            HStack(alignment: .firstTextBaseline) {
+                Text(usingMyLocation ? "Near you" : "Nearby the hotel")
+                    .font(.hanken(13, .bold))
+                Spacer(minLength: 8)
+                locationControl
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            if location.isDenied || location.failed {
+                Text(location.isDenied
+                     ? "Location is off for Layover — turn it on in Settings to search near you."
+                     : "Couldn't get your location — showing the hotel area.")
+                    .font(.hanken(12))
+                    .foregroundStyle(p.secondary)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 10)
+            }
 
             CategoryChips()
                 .padding(.bottom, 12)
@@ -245,8 +267,35 @@ private struct NearbyCard: View {
             }
         }
         .card()
-        .task(id: model.nearbyCategories) {
-            await service.search(categories: model.nearbyCategories, around: AppModel.hotelCoordinate)
+        .task(id: searchKey) {
+            await service.search(categories: model.nearbyCategories, around: center)
+        }
+        .onAppear {
+            // Already allowed earlier: refresh the position without asking again.
+            if location.isAuthorized { location.request() }
+        }
+    }
+
+    @ViewBuilder
+    private var locationControl: some View {
+        if location.isLocating {
+            Text("Locating…")
+                .font(.hanken(12, .semibold))
+                .foregroundStyle(p.secondary)
+        } else if location.isDenied {
+            Button("Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            .font(.hanken(12, .bold))
+            .foregroundStyle(p.accentText)
+        } else {
+            Button(usingMyLocation ? "Refresh" : "Use my location") {
+                location.request()
+            }
+            .font(.hanken(12, .bold))
+            .foregroundStyle(p.accentText)
         }
     }
 }

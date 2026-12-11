@@ -12,6 +12,7 @@ struct RootView: View {
     }
 
     var body: some View {
+        @Bindable var model = model
         let palette = Palette.of(effectiveTheme)
         ZStack {
             palette.bg.ignoresSafeArea()
@@ -38,6 +39,17 @@ struct RootView: View {
         .preferredColorScheme(model.themeOverride.map { $0 == .dark ? ColorScheme.dark : ColorScheme.light })
         .onReceive(timer) { _ in
             model.tick()
+        }
+        .fullScreenCover(isPresented: Binding(get: { !model.profile.isComplete }, set: { _ in })) {
+            OnboardingView()
+                .environment(model)
+                .environment(\.palette, palette)
+                .tint(palette.accent)
+        }
+        .sheet(isPresented: $model.showingProfile) {
+            ProfileSheet()
+                .environment(model)
+                .tint(palette.accent)
         }
     }
 
@@ -67,7 +79,7 @@ private struct TopBar: View {
                 .font(.hanken(17, .heavy))
                 .tracking(-0.17)
             Spacer()
-            Text("\(model.istClock) IST")
+            Text("\(model.localClock) LOCAL")
                 .font(.hanken(12, .semibold))
                 .monospacedDigit()
                 .foregroundStyle(p.secondary)

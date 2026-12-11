@@ -1,25 +1,31 @@
 import SwiftUI
 
 struct TodayView: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kicker("WEDNESDAY 23 JULY · DUTY DAY")
+            Kicker(model.todayKicker)
                 .padding(.top, 10)
                 .padding(.bottom, 3)
-            ScreenTitle("Good morning.")
+            ScreenTitle(model.greeting)
                 .padding(.bottom, 16)
             ProfileCard()
                 .padding(.bottom, 14)
-            FlightCard()
-                .padding(.bottom, 14)
-            DayRibbonCard()
-                .padding(.bottom, 14)
-            SectionHeader("The layover")
-            LayoverGridCard()
-                .padding(.bottom, 14)
-            SectionHeader("At the hotel")
-            HotelCard()
-                .padding(.bottom, 14)
+            if model.nextFlight != nil {
+                FlightCard()
+                    .padding(.bottom, 14)
+                DayRibbonCard()
+                    .padding(.bottom, 14)
+                if let layover = model.nextLayover {
+                    SectionHeader("The layover")
+                    LayoverGridCard(info: layover)
+                        .padding(.bottom, 14)
+                }
+            } else {
+                EmptyFlightCard()
+                    .padding(.bottom, 14)
+            }
             AtlasTeaser()
         }
     }
@@ -32,7 +38,6 @@ private struct ProfileCard: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        @Bindable var model = model
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Text(model.userInitials)
@@ -48,16 +53,29 @@ private struct ProfileCard: View {
                         .foregroundStyle(p.secondary)
                 }
                 Spacer(minLength: 8)
-                SegmentedPill(options: [(CrewRole.cabin, "Crew"), (CrewRole.pilot, "Pilot")],
-                              selection: $model.role)
-                    .frame(width: 150)
+                Button {
+                    model.showingProfile = true
+                } label: {
+                    Text("Edit")
+                        .font(.hanken(12.5, .heavy))
+                        .foregroundStyle(p.accentText)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 34)
+                        .background(p.accentSoft, in: Capsule())
+                }
+                .buttonStyle(PressScale())
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 8)
             .frame(minHeight: 52)
 
-            infoRow(label: "Return · AV 205, Thu", value: "LHR 14:15 → IST 20:05")
-            infoRow(label: "Return report", value: "12:15 BST")
+            if let r = model.returnFlight {
+                infoRow(label: "Return · \(r.number), \(AppModel.format(r.departure, "EEE"))",
+                        value: "\(r.from) \(AppModel.clock(r.departure)) → \(r.to) \(AppModel.clock(r.arrival))")
+                if let report = model.returnReport {
+                    infoRow(label: "Return report", value: AppModel.clock(report))
+                }
+            }
         }
         .padding(.vertical, 4)
         .card()
@@ -82,6 +100,37 @@ private struct ProfileCard: View {
     }
 }
 
+// MARK: - No flights yet
+
+private struct EmptyFlightCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("No upcoming flights")
+                .font(.hanken(17, .heavy))
+            Text("Add your duties in Roster and your next flight, report countdown and layover show up here.")
+                .font(.hanken(13))
+                .foregroundStyle(p.secondary)
+            Button {
+                model.tab = .roster
+            } label: {
+                Text("Open roster →")
+                    .font(.hanken(13, .heavy))
+                    .foregroundStyle(p.accentText)
+            }
+            .buttonStyle(.plain)
+            .frame(minHeight: 44, alignment: .leading)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 16)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+}
+
 // MARK: - Flight card
 
 private struct FlightCard: View {
@@ -89,89 +138,79 @@ private struct FlightCard: View {
     @Environment(\.palette) private var p
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                Text("AV 204 · A321neo · Gate B2")
-                    .font(.hanken(12.5, .semibold))
+        if let f = model.nextFlight {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Text([f.number, AppModel.format(f.departure, "EEE d MMM")]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.hanken(12.5, .semibold))
+                        .foregroundStyle(p.secondary)
+                    Spacer()
+                    StatusPill(text: model.nextFlightInAir ? "IN FLIGHT" : "SCHEDULED",
+                               foreground: p.accentText, background: p.accentSoft)
+                }
+                .padding(.bottom, 14)
+
+                HStack(spacing: 14) {
+                    Text(f.from)
+                        .font(.hanken(30, .heavy))
+                        .tracking(-0.6)
+                    RouteLine()
+                    Text(f.to)
+                        .font(.hanken(30, .heavy))
+                        .tracking(-0.6)
+                }
+
+                Text(AppModel.duration(f.blockMinutes))
+                    .font(.hanken(12))
                     .foregroundStyle(p.secondary)
-                Spacer()
-                if model.flightStatus == .onTime {
-                    StatusPill(text: "ON TIME", foreground: p.accentText, background: p.accentSoft)
-                } else {
-                    StatusPill(text: "DELAYED 45 M", foreground: p.amber, background: p.amberSoft)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(AppModel.clock(f.departure))
+                            .font(.hanken(23, .heavy))
+                            .monospacedDigit()
+                        Text("departs")
+                            .font(.hanken(12))
+                            .foregroundStyle(p.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(AppModel.clock(f.arrival))
+                            .font(.hanken(23, .heavy))
+                            .monospacedDigit()
+                        Text("arrives")
+                            .font(.hanken(12))
+                            .foregroundStyle(p.secondary)
+                    }
+                }
+                .padding(.top, 12)
+
+                if let countdown = model.countdown {
+                    Hairline()
+                        .padding(.horizontal, -18)
+                        .padding(.vertical, 14)
+
+                    HStack(spacing: 10) {
+                        Text(countdown.label)
+                            .font(.hanken(12.5, .bold))
+                        Spacer()
+                        Text(countdown.value)
+                            .font(.hanken(17, .heavy))
+                            .monospacedDigit()
+                    }
+                    .foregroundStyle(p.accentText)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(p.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
             }
-            .padding(.bottom, 14)
-
-            HStack(spacing: 14) {
-                Text("IST")
-                    .font(.hanken(30, .heavy))
-                    .tracking(-0.6)
-                RouteLine()
-                Text("LHR")
-                    .font(.hanken(30, .heavy))
-                    .tracking(-0.6)
-            }
-
-            HStack {
-                Text("Istanbul")
-                Spacer()
-                Text("4 h 05 · 2 zones west")
-                Spacer()
-                Text("London")
-            }
-            .font(.hanken(12))
-            .foregroundStyle(p.secondary)
-            .padding(.top, 4)
-
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(model.stdString)
-                        .font(.hanken(23, .heavy))
-                        .monospacedDigit()
-                    Text("departs · GMT+3")
-                        .font(.hanken(12))
-                        .foregroundStyle(p.secondary)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(model.staString)
-                        .font(.hanken(23, .heavy))
-                        .monospacedDigit()
-                    Text("arrives · BST")
-                        .font(.hanken(12))
-                        .foregroundStyle(p.secondary)
-                }
-            }
-            .padding(.top, 12)
-
-            if model.flightStatus == .delayed {
-                Text("New STD 09:20 — report unchanged.")
-                    .font(.hanken(12.5, .semibold))
-                    .foregroundStyle(p.amber)
-                    .padding(.top, 8)
-            }
-
-            Hairline()
-                .padding(.horizontal, -18)
-                .padding(.vertical, 14)
-
-            HStack(spacing: 10) {
-                Text("Report 06:50 · briefing C4")
-                    .font(.hanken(12.5, .bold))
-                Spacer()
-                Text("T–\(model.countdownString)")
-                    .font(.hanken(17, .heavy))
-                    .monospacedDigit()
-            }
-            .foregroundStyle(p.accentText)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(p.accentSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
+            .card()
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
-        .card()
     }
 }
 
@@ -206,17 +245,16 @@ private struct DayRibbonCard: View {
     @Environment(AppModel.self) private var model
     @Environment(\.palette) private var p
 
-    private static let labels: [(time: String, label: String)] = [
-        ("06:50", "Report"), ("08:35", "Wheels up"), ("12:40", "On blocks"), ("14:40", "Hotel"),
-    ]
+    private static let names = ["Report", "Wheels up", "On blocks", "Hotel"]
 
     var body: some View {
         let progress = CGFloat(model.ribbonProgress)
+        let times = model.ribbonTimes ?? []
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Kicker("YOUR DAY")
                 Spacer()
-                Text("times IST")
+                Text("times local")
                     .font(.hanken(11))
                     .foregroundStyle(p.tertiary)
             }
@@ -233,8 +271,8 @@ private struct DayRibbonCard: View {
                         .fill(p.accent)
                         .frame(width: max(0, width * progress), height: 4)
                         .animation(.linear(duration: 1), value: progress)
-                    ForEach(0..<4) { index in
-                        let reached = model.ribbonNowMinutes >= AppModel.ribbonNodes[index]
+                    ForEach(0..<times.count, id: \.self) { index in
+                        let reached = model.now >= times[index]
                         ZStack {
                             Circle().fill(reached ? p.accent : p.card)
                             Circle().strokeBorder(reached ? p.accent : p.tertiary, lineWidth: 2)
@@ -251,34 +289,36 @@ private struct DayRibbonCard: View {
             .frame(height: 11)
             .padding(.horizontal, 6)
 
-            GeometryReader { geo in
-                let width = geo.size.width
-                ZStack(alignment: .topLeading) {
-                    nodeLabel(0, alignment: .leading)
-                    nodeLabel(1, alignment: .center)
-                        .frame(height: 34, alignment: .top)
-                        .position(x: width / 3, y: 17)
-                    nodeLabel(2, alignment: .center)
-                        .frame(height: 34, alignment: .top)
-                        .position(x: width * 2 / 3, y: 17)
-                    nodeLabel(3, alignment: .trailing)
-                        .frame(maxWidth: .infinity, alignment: .topTrailing)
+            if times.count == 4 {
+                GeometryReader { geo in
+                    let width = geo.size.width
+                    ZStack(alignment: .topLeading) {
+                        nodeLabel(times[0], 0, alignment: .leading)
+                        nodeLabel(times[1], 1, alignment: .center)
+                            .frame(height: 34, alignment: .top)
+                            .position(x: width / 3, y: 17)
+                        nodeLabel(times[2], 2, alignment: .center)
+                            .frame(height: 34, alignment: .top)
+                            .position(x: width * 2 / 3, y: 17)
+                        nodeLabel(times[3], 3, alignment: .trailing)
+                            .frame(maxWidth: .infinity, alignment: .topTrailing)
+                    }
                 }
+                .frame(height: 34)
+                .padding(.top, 10)
+                .padding(.horizontal, 6)
             }
-            .frame(height: 34)
-            .padding(.top, 10)
-            .padding(.horizontal, 6)
         }
         .padding(EdgeInsets(top: 16, leading: 18, bottom: 14, trailing: 18))
         .card()
     }
 
-    private func nodeLabel(_ index: Int, alignment: HorizontalAlignment) -> some View {
+    private func nodeLabel(_ time: Date, _ index: Int, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 0) {
-            Text(Self.labels[index].time)
+            Text(AppModel.clock(time))
                 .font(.hanken(11.5, .heavy))
                 .monospacedDigit()
-            Text(Self.labels[index].label)
+            Text(Self.names[index])
                 .font(.hanken(10.5))
                 .foregroundStyle(p.secondary)
         }
@@ -311,16 +351,19 @@ private struct NowDot: View {
 
 private struct LayoverGridCard: View {
     @Environment(\.palette) private var p
+    let info: AppModel.LayoverInfo
 
     var body: some View {
         Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: 16) {
             GridRow {
-                stat("24 h 35 m", "in London")
-                stat("Hoxton, Holborn", "shuttle +60 min")
+                stat(info.minutes.map { AppModel.duration($0) } ?? "—", "in \(info.station)")
+                stat(info.hotel.isEmpty ? "—" : info.hotel, "hotel")
             }
-            GridRow {
-                stat("≈ $76", "per diem · $74/24 h")
-                stat("22° showers", "on arrival")
+            if let onward = info.onward {
+                GridRow {
+                    stat(AppModel.clock(onward.departure), "next departure · \(AppModel.format(onward.departure, "EEE"))")
+                    stat("\(onward.from) → \(onward.to)", onward.number.isEmpty ? "onward" : onward.number)
+                }
             }
         }
         .padding(.horizontal, 18)
@@ -334,46 +377,12 @@ private struct LayoverGridCard: View {
             Text(value)
                 .font(.hanken(19, .heavy))
                 .monospacedDigit()
+                .lineLimit(2)
             Text(caption)
                 .font(.hanken(12))
                 .foregroundStyle(p.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-// MARK: - Hotel card
-
-private struct HotelCard: View {
-    @Environment(\.palette) private var p
-
-    var body: some View {
-        VStack(spacing: 0) {
-            infoRow(label: "Wake-up call", value: "06:00", first: true)
-            infoRow(label: "Pick-up", value: "07:00")
-            infoRow(label: "Breakfast", value: "05:30 – 10:00")
-            infoRow(label: "Dry cleaning", value: "Same-day, by noon")
-        }
-        .padding(.vertical, 4)
-        .card()
-    }
-
-    private func infoRow(label: String, value: String, first: Bool = false) -> some View {
-        VStack(spacing: 0) {
-            if !first { Hairline() }
-            HStack {
-                Text(label)
-                    .foregroundStyle(p.secondary)
-                Spacer()
-                Text(value)
-                    .fontWeight(.bold)
-                    .monospacedDigit()
-            }
-            .font(.hanken(13.5))
-            .padding(.horizontal, 18)
-            .padding(.vertical, 4)
-            .frame(minHeight: 46)
-        }
     }
 }
 
@@ -391,7 +400,7 @@ private struct AtlasTeaser: View {
                 Text("Atlas")
                     .font(.hanken(15, .heavy))
                 Spacer()
-                Text("21 cities · 6 continents")
+                Text("\(model.stamps.count) stations · \(model.allFlights.count) flights")
                     .font(.hanken(12.5))
                     .foregroundStyle(p.secondary)
                 Text("→")
